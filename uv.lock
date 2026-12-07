@@ -2502,14 +2502,14 @@ wheels = [
 
 [[package]]
 name = "omegaconf"
-version = "2.4.1rc3"
+version = "2.4.1rc4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1d/80/106fcca119f1e472f2fc177d11c35d4b12424ec8093f234b2dbf189b39dc/omegaconf-2.4.1rc3.tar.gz", hash = "sha256:e73e24a085ccfd118da7bfb3f2260327874018f45272c5fea52853baa27ca516", size = 3566838, upload-time = "2026-11-29T14:28:26.448Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/94/cd5912bd28015441aa1af0130e6589d04be33ea161c67ae21247365110c4/omegaconf-2.4.1rc4.tar.gz", hash = "sha256:798bf50e1db91964b02a51de8b876482727fc8514000a17a53251a5d82bcb1d8", size = 3567118, upload-time = "2026-12-03T13:56:10.724Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8e/e9/d853421c3431acdbf2b52120010bd08869853fe2ae09e661a9d363caaa1c/omegaconf-2.4.1rc3-py3-none-any.whl", hash = "sha256:bb72d183827589ee24b04b13153fb65b78343e05727808af1b0116bfcc9e946f", size = 266959, upload-time = "2026-11-29T14:28:23.512Z" },
+    { url = "https://files.pythonhosted.org/packages/a9/8d/f0a7f613c0b81d18bb664c031c307c32c5e9d0eda6b3ba0484fb825bc52c/omegaconf-2.4.1rc4-py3-none-any.whl", hash = "sha256:e9e817970a1a5e0a62300d8a007bfdb3498c612d34fc41e38de519b0471ac1d9", size = 267000, upload-time = "2026-12-03T13:56:07.715Z" },
 ]
 
 [[package]]
