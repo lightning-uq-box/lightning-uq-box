@@ -6,6 +6,7 @@
 import os
 from pathlib import Path
 from typing import Any
+from unittest.mock import PropertyMock, patch
 
 import pytest
 import torch
@@ -14,10 +15,16 @@ from lightning import Trainer
 from lightning.pytorch import seed_everything
 from lightning.pytorch.callbacks import ModelCheckpoint
 from pytest import TempPathFactory
+from torch import Tensor, nn
 
 from lightning_uq_box.datamodules import ToyHeteroscedasticDatamodule
 from lightning_uq_box.main import get_uq_box_cli
-from lightning_uq_box.uq_methods import DeepEnsembleRegression
+from lightning_uq_box.uq_methods import (
+    NLL,
+    DeepEnsembleRegression,
+    MVEBase,
+    MVERegression,
+)
 
 model_config_paths = [
     "tests/configs/regression/zigzag.yaml",
@@ -265,3 +272,66 @@ class TestFrozenBackbone:
             assert not all(
                 param.requires_grad for param in model.feature_extractor.parameters()
             )
+
+
+class TestMVEBurnin:
+    def test_mve_base_uses_burnin_epochs_without_save_hyperparameters(self) -> None:
+        class MinimalMVE(MVEBase):
+            def adapt_output_for_metrics(self, out: Tensor) -> Tensor:
+                return out[:, 0:1]
+
+        seed_everything(0)
+        mve = MinimalMVE(model=nn.Linear(2, 2), burnin_epochs=2)
+        assert mve.burnin_epochs == 2
+        assert "burnin_epochs" not in mve.hparams
+
+        batch = {"input": torch.randn(4, 2), "target": torch.randn(4, 1)}
+        with torch.no_grad():
+            out = mve.forward(batch["input"])
+            expected_mse = nn.functional.mse_loss(
+                mve.adapt_output_for_metrics(out), batch["target"]
+            )
+            expected_nll = NLL()(out, batch["target"])
+        assert not torch.allclose(expected_mse, expected_nll)
+
+        for epoch, expected in [
+            (0, expected_mse),
+            (1, expected_mse),
+            (2, expected_nll),
+        ]:
+            with patch.object(
+                MinimalMVE,
+                "current_epoch",
+                new_callable=PropertyMock,
+                return_value=epoch,
+            ):
+                loss = mve.training_step(batch, 0)
+            assert torch.allclose(loss, expected)
+
+    def test_mve_regression_switches_from_mse_to_nll(self) -> None:
+        seed_everything(0)
+        mve = MVERegression(model=nn.Linear(2, 2), burnin_epochs=2)
+        assert mve.burnin_epochs == 2
+
+        batch = {"input": torch.randn(4, 2), "target": torch.randn(4, 1)}
+        with torch.no_grad():
+            out = mve.forward(batch["input"])
+            expected_mse = nn.functional.mse_loss(
+                mve.adapt_output_for_metrics(out), batch["target"]
+            )
+            expected_nll = NLL()(out, batch["target"])
+        assert not torch.allclose(expected_mse, expected_nll)
+
+        for epoch, expected in [
+            (0, expected_mse),
+            (1, expected_mse),
+            (2, expected_nll),
+        ]:
+            with patch.object(
+                MVERegression,
+                "current_epoch",
+                new_callable=PropertyMock,
+                return_value=epoch,
+            ):
+                loss = mve.training_step(batch, 0)
+            assert torch.allclose(loss, expected)

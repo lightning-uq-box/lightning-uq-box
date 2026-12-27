@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any
+from unittest.mock import PropertyMock, patch
 
 import h5py
 import pytest
@@ -17,11 +18,12 @@ from lightning.pytorch import seed_everything
 from lightning.pytorch.callbacks import ModelCheckpoint
 from omegaconf import OmegaConf
 from pytest import TempPathFactory
+from torch import nn
 
 from lightning_uq_box.datamodules import ToyPixelwiseRegressionDataModule
 from lightning_uq_box.models.pixel_cnn import PixelCNN
-from lightning_uq_box.uq_methods import DeepEnsemblePxRegression
-from lightning_uq_box.uq_methods.loss_functions import VQVAELoss
+from lightning_uq_box.uq_methods import DeepEnsemblePxRegression, MVEPxRegression
+from lightning_uq_box.uq_methods.loss_functions import NLL, VQVAELoss
 
 seed_everything(0)
 
@@ -844,3 +846,46 @@ class TestVQVAELoss:
         )
         assert torch.isclose(doubled_commit, 2 * scaled_commit)
         assert torch.isclose(doubled_recon, recon)
+
+
+class TestMVEPxRegressionBurnin:
+    def test_default_burnin_epochs_is_zero(self) -> None:
+        mve = MVEPxRegression(model=nn.Conv2d(3, 2, kernel_size=1))
+        assert mve.burnin_epochs == 0
+
+    def test_switches_from_mse_to_nll(self) -> None:
+        seed_everything(0)
+        mve = MVEPxRegression(model=nn.Conv2d(3, 2, kernel_size=1), burnin_epochs=2)
+        assert mve.burnin_epochs == 2
+
+        batch = {"input": torch.randn(2, 3, 8, 8), "target": torch.randn(2, 1, 8, 8)}
+        with torch.no_grad():
+            out = mve.forward(batch["input"])
+            expected_mse = nn.functional.mse_loss(
+                mve.adapt_output_for_metrics(out), batch["target"]
+            )
+            expected_nll = NLL()(out, batch["target"])
+        assert not torch.allclose(expected_mse, expected_nll)
+
+        for epoch, expected in [
+            (0, expected_mse),
+            (1, expected_mse),
+            (2, expected_nll),
+        ]:
+            with patch.object(
+                MVEPxRegression,
+                "current_epoch",
+                new_callable=PropertyMock,
+                return_value=epoch,
+            ):
+                loss = mve.training_step(batch, 0)
+            assert torch.allclose(loss, expected)
+
+    def test_single_sample_batch_skips_train_metrics(self) -> None:
+        mve = MVEPxRegression(model=nn.Conv2d(3, 2, kernel_size=1), burnin_epochs=1)
+        batch = {"input": torch.randn(1, 3, 8, 8), "target": torch.randn(1, 1, 8, 8)}
+        with patch.object(
+            MVEPxRegression, "current_epoch", new_callable=PropertyMock, return_value=0
+        ):
+            loss = mve.training_step(batch, 0)
+        assert loss.ndim == 0
